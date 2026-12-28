@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANOPY100 — Wilderness Survival</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08120e;color:#fff;font-family:Arial,sans-serif}
+  canvas{display:block} #hud{position:fixed;inset:0;pointer-events:none}
+  .panel{background:rgba(5,15,12,.72);border:1px solid rgba(190,230,200,.22);border-radius:12px;padding:12px 14px;backdrop-filter:blur(8px)}
+  #brand{position:absolute;top:16px;left:16px;font-weight:900;letter-spacing:3px;font-size:20px}
+  #stats{position:absolute;top:58px;left:16px;width:220px;font-size:12px}
+  .bar{height:7px;background:#26352c;border-radius:8px;overflow:hidden;margin:5px 0 10px}.fill{height:100%;width:75%;background:#82d68a;transition:width .2s}
+  #objective{position:absolute;top:16px;right:16px;width:245px;font-size:12px;line-height:1.5}
+  #hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);text-align:center;font-size:12px;white-space:nowrap}
+  #toast{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);font-size:18px;font-weight:bold;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .25s}
+  #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#07130dcc,#07130df2);z-index:5}
+  #start .box{max-width:520px;margin:20px;text-align:center;padding:30px;border:1px solid #56745e;background:#102018eF;border-radius:18px}
+  h1{letter-spacing:7px;margin:0 0 8px;font-size:clamp(30px,7vw,54px)} button{background:#a6df9b;color:#102016;border:0;padding:13px 24px;border-radius:8px;font-weight:bold;font-size:15px;cursor:pointer}
+  #crosshair{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 5px #000}
+  #mobile{position:fixed;bottom:18px;left:14px;display:none;gap:8px;pointer-events:auto}
+  #mobile button{padding:14px;background:#17291dcc;color:white;border:1px solid #78927a}
+  @media(max-width:700px){#mobile{display:flex}#objective{width:170px}#stats{width:175px}#hint{bottom:85px}}
+</style>
+</head>
+<body>
+<div id="start"><div class="box">
+  <h1>CANOPY100</h1><p style="color:#b8d2bd;letter-spacing:2px">A WILDERNESS SURVIVAL EXPERIENCE</p>
+  <p>Explore the forest, collect supplies and keep your campfire alive. Find your way through the wilderness.</p>
+  <p style="font-size:12px;color:#a9bbaa">WASD to move · Mouse to look · Shift to sprint · E to collect · F near campfire</p>
+  <button id="play">ENTER THE WILDERNESS</button>
+</div></div>
+<div id="hud">
+  <div id="brand">CANOPY<span style="color:#a6df9b">100</span></div>
+  <div id="stats" class="panel">
+    <div>HEALTH <span id="healthN">100</span></div><div class="bar"><div class="fill" id="health" style="width:100%"></div></div>
+    <div>WARMTH <span id="warmN">80</span></div><div class="bar"><div class="fill" id="warm" style="width:80%;background:#e7b66c"></div></div>
+    <div>ENERGY <span id="energyN">100</span></div><div class="bar"><div class="fill" id="energy" style="width:100%;background:#7bc9e8"></div></div>
+    <div>WOOD: <b id="wood">0</b> &nbsp; BERRIES: <b id="berries">0</b></div>
+  </div>
+  <div id="objective" class="panel"><b style="color:#a6df9b">SURVIVAL JOURNAL</b><br><span id="mission">Gather 5 wood and 3 berries to prepare your camp.</span><hr style="border-color:#526457">DAY <span id="day">1</span> · <span id="clock">08:00</span></div>
+  <div id="crosshair"></div><div id="toast"></div>
+  <div id="hint" class="panel">WASD move · Mouse look · Shift sprint · E collect · F light campfire</div>
+</div>
+<div id="mobile"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=> {
+if(!window.THREE){document.body.innerHTML='<div style="padding:30px;color:white">Could not load the 3D engine. Please connect to the internet and refresh.</div>';return;}
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x91b8c5); scene.fog=new THREE.Fog(0x91b8c5,28,105);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,250);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc6e7ff,0x24351e,1.15));
+const sun=new THREE.DirectionalLight(0xffedc5,1.5);sun.position.set(-25,45,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),new THREE.MeshStandardMaterial({color:0x35583a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const mat=(c,r=1)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const trunkMat=mat(0x513a27),leafMats=[mat(0x1d4c32),mat(0x285c38),mat(0x326b3d)],rockMat=mat(0x727b72);
+const trees=[], pickups=[]; 
+function tree(x,z,s=1){let g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s);
+ let t=new THREE.Mesh(new THREE.CylinderGeometry(.22,.38,3.2,7),trunkMat);t.position.y=1.6;t.castShadow=true;g.add(t);
+ for(let i=0;i<3;i++){let c=new THREE.Mesh(new THREE.ConeGeometry(2.2-i*.35,3.1,8),leafMats[(Math.random()*3)|0]);c.position.y=3.1+i*1.15;c.castShadow=true;g.add(c);}
+ scene.add(g);trees.push(g);}
+for(let i=0;i<115;i++){let a=Math.random()*Math.PI*2,r=12+Math.random()*95;let x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.abs(x)<7&&Math.abs(z)<7)continue;tree(x,z,.7+Math.random()*.8);}
+function pickup(type,x,z){let obj;if(type==='wood'){obj=new THREE.Mesh(new THREE.CylinderGeometry(.12,.15,1.25,7),mat(0x9a6840));obj.rotation.z=Math.PI/2;}else{obj=new THREE.Mesh(new THREE.SphereGeometry(.28,8,7),mat(0xc43e55));}
+ obj.position.set(x,.35,z);obj.castShadow=true;scene.add(obj);pickups.push({mesh:obj,type,active:true});}
+for(let i=0;i<32;i++){let a=Math.random()*6.28,r=7+Math.random()*65;pickup(i%3?'wood':'berry',Math.cos(a)*r,Math.sin(a)*r);}
+const fire=new THREE.Group();fire.position.set(0,0,-2);scene.add(fire);
+const stones=new THREE.Mesh(new THREE.TorusGeometry(1.15,.18,6,12),rockMat);stones.rotation.x=Math.PI/2;stones.position.y=.15;fire.add(stones);
+const flame=new THREE.Mesh(new THREE.ConeGeometry(.45,1.4,7),new THREE.MeshBasicMaterial({color:0xff8a32}));flame.position.y=.9;flame.visible=false;fire.add(flame);
+const glow=new THREE.PointLight(0xff9b45,0,13);glow.position.y=1.5;fire.add(glow);
+const player={x:0,z:5,yaw:0,pitch:0,health:100,warm:80,energy:100,wood:0,berries:0,lit:false};
+camera.position.set(0,2,5);let keys={},locked=false,dayTime=8,toastTimer=0;
+const $=id=>document.getElementById(id);
+function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;toastTimer=2;}
+function updateHud(){$('health').style.width=player.health+'%';$('healthN').textContent=Math.round(player.health);$('warm').style.width=player.warm+'%';$('warmN').textContent=Math.round(player.warm);$('energy').style.width=player.energy+'%';$('energyN').textContent=Math.round(player.energy);$('wood').textContent=player.wood;$('berries').textContent=player.berries;$('clock').textContent=String(Math.floor(dayTime)).padStart(2,'0')+':'+String(Math.floor((dayTime%1)*60)).padStart(2,'0');$('day').textContent=1+Math.floor(dayTime/24);$('mission').textContent=player.wood>=5&&player.berries>=3?'Return to the campfire and press F to light it.':'Gather '+Math.max(0,5-player.wood)+' more wood and '+Math.max(0,3-player.berries)+' more berries.';}
+function nearest(){let best=null,dist=3.2;for(const p of pickups){if(!p.active)continue;let d=Math.hypot(p.mesh.position.x-player.x,p.mesh.position.z-player.z);if(d<dist){dist=d;best=p;}}return best;}
+function collect(){let p=nearest();if(!p){toast('No supplies nearby');return;}p.active=false;p.mesh.visible=false;if(p.type==='wood')player.wood++;else player.berries++;toast(p.type==='wood'?'Wood collected':'Berries collected');updateHud();}
+function lightFire(){if(Math.hypot(player.x,player.z+2)>4){toast('Move closer to the campfire');return;}if(player.wood<5||player.berries<3){toast('You need 5 wood and 3 berries first');return;}player.lit=true;flame.visible=true;glow.intensity=2.3;toast('Campfire lit! You made it through the first challenge.');}
+function onMove(e){if(!locked)return;player.yaw-=e.movementX*.0022;player.pitch-=e.movementY*.0018;player.pitch=Math.max(-1.2,Math.min(1.2,player.pitch));}
+renderer.domElement.addEventListener('click',()=>{if(!$('start').style.display||$('start').style.display!=='none')return;renderer.domElement.requestPointerLock?.();});
+document.addEventListener('pointerlockchange',()=>locked=document.pointerLockElement===renderer.domElement);document.addEventListener('mousemove',onMove);
+document.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')collect();if(e.key.toLowerCase()==='f')lightFire();});
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('#mobile button').forEach(b=>{let k=b.dataset.key;b.addEventListener('touchstart',e=>{e.preventDefault();keys[k]=true});b.addEventListener('touchend',()=>keys[k]=false);});
+$('play').onclick=()=>{$('start').style.display='none';renderer.domElement.requestPointerLock?.();toast('Welcome to the wilderness');};
+let last=performance.now();
+function animate(now){requestAnimationFrame(animate);let dt=Math.min(.05,(now-last)/1000);last=now;
+ let f=(keys.w?1:0)-(keys.s?1:0),side=(keys.d?1:0)-(keys.a?1:0),moving=f||side,sprint=keys.shift&&player.energy>1;
+ let speed=sprint?8:4.5;if(moving){let len=Math.hypot(f,side);f/=len;side/=len;let dx=Math.sin(player.yaw)*f+Math.cos(player.yaw)*side,dz=-Math.cos(player.yaw)*f+Math.sin(player.yaw)*side;player.x+=dx*speed*dt;player.z+=dz*speed*dt;}
+ player.x=Math.max(-105,Math.min(105,player.x));player.z=Math.max(-105,Math.min(105,player.z));
+ if(sprint&&moving)player.energy=Math.max(0,player.energy-18*dt);else player.energy=Math.min(100,player.energy+9*dt);
+ dayTime=(dayTime+dt*.12)%24;let daylight=Math.max(.12,Math.sin((dayTime-6)/12*Math.PI)*.85+.15);sun.intensity=daylight*1.6;scene.background.setHSL(.55,.28,.12+daylight*.42);scene.fog.color.copy(scene.background);scene.fog.near=daylight<.3?12:28;scene.fog.far=daylight<.3?65:105;
+ let nearFire=player.lit&&Math.hypot(player.x,player.z+2)<7;if(nearFire)player.warm=Math.min(100,player.warm+12*dt);else player.warm=Math.max(0,player.warm-(daylight<.3?2.3:0.7)*dt);
+ if(player.warm<15)player.health=Math.max(0,player.health-1.8*dt);
+ if(player.lit){flame.scale.y=.85+Math.sin(now*.012)*.15;glow.intensity=2+Math.sin(now*.008)*.4;}
+ camera.position.set(player.x,2.0,player.z);camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;
+ if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0;}
+ updateHud();renderer.render(scene,camera);requestAnimationFrame;
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body></html>
